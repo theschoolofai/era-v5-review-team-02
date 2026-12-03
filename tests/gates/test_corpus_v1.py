@@ -16,7 +16,7 @@ GOLD = os.path.expandvars("$V5_ROOT/tests/gates/golden_corpus_v1_200.json")
 res, ok = {}, True; t0 = time.time()
 M = C.read_manifests(); EOS = 130822
 # (a)
-hdr_ok, eos_ok, sha_ok, n_docs = True, True, True, 0
+hdr_ok, eos_ok, sha_ok, n_docs, n_sha = True, True, True, 0, 0
 sha_ids = [m["shard_id"] for m in M if m["split"] == "validation"] + ["ind-hi-fw2-train-000000", "code-rust-train-000000"]
 for m in M:
     sh = C.load_shard(m)                                               # raises on header / size / index mismatch
@@ -28,9 +28,9 @@ for m in M:
         h = hashlib.sha256(); p = os.path.join(m["_root"], m["payload_uri"])
         with open(p, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 24), b""): h.update(chunk)
-        sha_ok &= h.hexdigest() == m["payload_sha256"]
+        sha_ok &= h.hexdigest() == m["payload_sha256"]; n_sha += 1
 res["a_manifests"] = len(M); res["a_documents"] = n_docs; res["a_headers_sizes_index_ok"] = hdr_ok; res["a_every_doc_ends_with_eos"] = eos_ok
-res["a_sha256_checked"] = len(sha_ids); res["a_sha256_ok"] = sha_ok
+res["a_sha256_checked"] = n_sha; res["a_sha256_ok"] = sha_ok and n_sha == len(sha_ids)      # was len(sha_ids): a named shard that is absent was reported as checked
 # (b)
 import pyarrow.parquet as pq
 tr_ids = {m["shard_id"] for m in M if m["split"] == "train"}; va_ids = {m["shard_id"] for m in M if m["split"] == "validation"}
@@ -83,3 +83,11 @@ ok = (res["a_every_doc_ends_with_eos"] and res["a_sha256_ok"] and res["b_shard_i
       and res["c_two_loaders_identical"] and res["c_golden"] in ("written", "match") and share_ok and grp_ok and trans_ok and res["d_raises_above_cap"]
       and res["e_uniform_max_abs_err"] < 1e-9 and len(res["e_lanes"]) == 6)
 print("CORPUS_V1_GATES_PASS" if ok else "CORPUS_V1_GATES_FAIL")
+
+
+def test_corpus_v1_gates():                 # under pytest: the gate is one test (was: "no tests ran", exit 5, also on FAIL)
+    assert ok, "CORPUS_V1_GATES_FAIL"
+
+
+if __name__ == "__main__":
+    sys.exit(0 if ok else 1)                # as a script: FAIL exits 1 (was: exit 0 on FAIL)
